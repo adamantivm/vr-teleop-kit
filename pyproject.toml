@@ -26,7 +26,7 @@ relay = [
     "opencv-python-headless>=4.10",
 ]
 # The LeRobot Teleoperator adapter (examples additionally need the DK1
-# driver — see the README, it installs from the trlc-dk1 repository).
+# driver; see the README, it installs from the trlc-dk1 repository).
 # Pinned: the recording and training paths call LeRobot APIs that moved
 # between releases, so an unpinned install silently gets a version this
 # kit was never run against.
@@ -34,12 +34,12 @@ lerobot = [
     "lerobot==0.6.1",
 ]
 # SO-101 follower support (LeRobot's Feetech bus driver). The URDF comes
-# from the SO-ARM100 repository — see the README.
+# from the SO-ARM100 repository; see the README.
 so101 = [
     "lerobot[feetech]==0.6.1",
 ]
 # The /data page: dataset review + training launcher in the relay's web
-# UI. Only what the SERVER needs to read datasets — training itself runs
+# UI. Only what the SERVER needs to read datasets; training itself runs
 # in a subprocess, which is where lerobot and torch are imported, so the
 # relay never pays for them.
 dataui = [
