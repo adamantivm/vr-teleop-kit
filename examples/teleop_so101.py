@@ -57,10 +57,12 @@ from vr_teleop_kit.lerobot.so101_utils import (
     JOINT_NAMES,
     build_rest_action,
     check_calibration_plausible,
+    get_gripper_torques,
     get_observation_median,
     parse_rest_pose_env,
     presync_goal_positions,
     ramp_to_rest,
+    set_gripper_torque_limit,
 )
 
 # Re-exported above so `record_so101.py`'s `from teleop_so101 import ...`
@@ -105,6 +107,9 @@ def main() -> None:
                          "shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll. "
                          "Determine with tools/so101_readout.py (a limp joint hangs "
                          "DOWN = model-positive for lift/elbow/wrist_flex).")
+    ap.add_argument("--gripper-torque-limit", type=int, default=None,
+                    help="gripper torque cap enforced by the servo, 0..1000 (0.1%% of stall "
+                         "torque). Default: LeRobot's Max_Torque_Limit (500)")
     ap.add_argument("--stale-timeout-s", type=float, default=0.2,
                     help="pause teleop after this many seconds without a controller frame "
                          "(raise on jittery WiFi, e.g. 0.4)")
@@ -177,6 +182,7 @@ def main() -> None:
     # arm to the previous session's last command at full speed.
     presync_goal_positions(args.port)
     follower.connect()
+    set_gripper_torque_limit(follower, args.gripper_torque_limit, logger)
 
     # Second gate: the first observation must be inside the URDF limits
     # (±15° slack) before the ramp runs. Out-of-range readings mean EITHER
@@ -225,7 +231,10 @@ def main() -> None:
 
     period = 1.0 / args.freq
     logger.info("vr-teleop running at %d Hz (hand=%s); Ctrl-C to stop", args.freq, args.hand)
-    get_torques = getattr(follower, "get_joint_torques", None)
+    # Grasp-force haptics: LeRobot's SO101Follower has no get_joint_torques(),
+    # so read the gripper load directly.
+    get_torques = getattr(follower, "get_joint_torques", None) or (
+        lambda: get_gripper_torques(follower))
     tick_count = 0
     try:
         next_tick = time.perf_counter()

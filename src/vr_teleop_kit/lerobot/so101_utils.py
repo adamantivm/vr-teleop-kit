@@ -169,3 +169,41 @@ def ramp_to_rest(
         follower.send_action(command)
         time.sleep(dt)
     logger.info("rest pose reached")
+
+
+# ── Gripper torque: optional cap + grasp-force haptics ──
+# STS3215 stall torque at 12 V is ~30 kg·cm (vendor datasheet) ≈ 2.94 N·m;
+# Present_Load and Torque_Limit are in 0.1 % of it.
+STS3215_STALL_TORQUE_NM = 2.94
+
+
+def set_gripper_torque_limit(follower, limit: int | None, logger: logging.Logger) -> None:
+    """Set the gripper's RAM Torque_Limit (0..1000, 0.1 % of stall torque).
+
+    The servo enforces it in firmware. LeRobot only writes the EEPROM
+    Max_Torque_Limit (500 for the gripper); the RAM value the servo actually
+    uses keeps whatever was last written until power-off, so `None` resets it
+    to Max_Torque_Limit rather than leaving a previous session's value.
+    Call after `follower.connect()`.
+    """
+    bus = follower.bus
+    if limit is None:
+        limit = int(bus.read("Max_Torque_Limit", "gripper", normalize=False))
+    bus.write("Torque_Limit", "gripper", int(limit), normalize=False)
+    readback = int(bus.read("Torque_Limit", "gripper", normalize=False))
+    logger.info("gripper Torque_Limit = %d (%.0f%% of stall torque)", readback, readback / 10)
+    if readback != int(limit):
+        logger.warning("gripper Torque_Limit readback %d != requested %d", readback, limit)
+
+
+def get_gripper_torques(follower) -> dict[str, float]:
+    """Gripper load for the teleop's grasp-force haptics, in the
+    `get_joint_torques()` format: {"gripper.torque": N·m, "gripper.pos": 0..1}.
+    Side channel only; it never enters the dataset."""
+    bus = follower.bus
+    load = int(bus.read("Present_Load", "gripper", normalize=False))
+    pos = float(bus.read("Present_Position", "gripper"))
+    return {
+        "gripper.torque": abs(load) / 1000.0 * STS3215_STALL_TORQUE_NM,
+        "gripper.pos": pos / 100.0,
+    }
