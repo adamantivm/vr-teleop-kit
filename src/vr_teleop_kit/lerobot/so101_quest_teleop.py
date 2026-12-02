@@ -27,7 +27,7 @@ Standard LeRobot-style loop:
 Per-tick pipeline inside `_update_arm` (same architecture as the
 bimanual DK1 teleop — see bi_quest_teleop.py for the full rationale):
 
-  1. Staleness gate — no `xr_frame` for > XR_FRAME_STALE_TIMEOUT_S →
+  1. Staleness gate — no `xr_frame` for > `xr_frame_stale_timeout_s` →
      skip the tick; silently re-anchor on recovery.
   2. EMA pose filter on the controller pose.
   3. Precision button (A/X) — re-anchor on transition, then scale gains.
@@ -139,6 +139,9 @@ class SO101QuestTeleoperatorConfig(TeleoperatorConfig):
     hand: str = "right"
     ws_url: str = "ws://127.0.0.1:8443/ws"
     publish_ik_state: bool = True
+    # Pause (and re-anchor on recovery) after this long without an xr_frame.
+    # Raise it on a jittery WiFi link where 0.2 s gaps are routine.
+    xr_frame_stale_timeout_s: float = XR_FRAME_STALE_TIMEOUT_S
     connect_timeout_s: float = 5.0
     # Path to the SO-101 URDF (deliberately not vendored — clone
     # github.com/TheRobotStudio/SO-ARM100, use Simulation/SO101/
@@ -548,7 +551,7 @@ class SO101QuestTeleoperator(Teleoperator):
         arm = self._arm
 
         # Staleness gate (see module docstring).
-        if gap_s > XR_FRAME_STALE_TIMEOUT_S:
+        if gap_s > self.config.xr_frame_stale_timeout_s:
             if arm["engaged"] and not arm["needs_reanchor"]:
                 arm["needs_reanchor"] = True
                 logger.warning("%s xr_frame stale (%.2fs gap) — pausing", self._hand, gap_s)

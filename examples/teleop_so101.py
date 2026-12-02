@@ -105,6 +105,9 @@ def main() -> None:
                          "shoulder_pan,shoulder_lift,elbow_flex,wrist_flex,wrist_roll. "
                          "Determine with tools/so101_readout.py (a limp joint hangs "
                          "DOWN = model-positive for lift/elbow/wrist_flex).")
+    ap.add_argument("--stale-timeout-s", type=float, default=0.2,
+                    help="pause teleop after this many seconds without a controller frame "
+                         "(raise on jittery WiFi, e.g. 0.4)")
     add_ik_cli_args(ap)
     args = ap.parse_args()
 
@@ -148,6 +151,7 @@ def main() -> None:
         urdf_path=args.urdf_path,
         rest_qpos=rest,
         joint_signs=signs,
+        xr_frame_stale_timeout_s=args.stale_timeout_s,
         **ik_overrides,
     ))
 
