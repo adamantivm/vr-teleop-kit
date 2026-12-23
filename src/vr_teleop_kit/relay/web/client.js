@@ -294,21 +294,31 @@
   }
 
   // ---- WebSocket ----
+  // Reconnects on its own: restarting the relay (e.g. a new recording session) drops the socket,
+  // and the page keeps retrying, backing off from 0.5 s to 5 s, instead of needing a reload. The
+  // XR session doesn't depend on it: frames simply aren't sent while it's down (see onXRFrame).
   const wsUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`;
-  append(`opening ${wsUrl}`);
-  const ws = new WebSocket(wsUrl);
+  const WS_RETRY_MIN_MS = 500, WS_RETRY_MAX_MS = 5000;
+  let ws = null;
+  let wsRetryMs = WS_RETRY_MIN_MS;
 
-  ws.onopen    = () => {
+  const onWsOpen = () => {
+    wsRetryMs = WS_RETRY_MIN_MS;
     ui.wsState = "open"; refreshPill(); append("ws open");
     // Push the operator's persisted slider values to the teleop so it
     // matches the UI from tick 1 (instead of running on dataclass defaults
     // until the next slider drag).
     pushSettingsSnapshot();
   };
-  ws.onclose   = (e) => { ui.wsState = "closed"; refreshPill(); append(`ws close ${e.code}`); };
-  ws.onerror   = () => { ui.wsState = "error"; refreshPill(); append("ws error"); };
+  const onWsClose = (e) => {
+    ui.wsState = "closed"; ui.engaged = false; refreshPill();
+    append(`ws close ${e.code}; reconnecting in ${(wsRetryMs / 1000).toFixed(1)} s`);
+    setTimeout(connectWs, wsRetryMs);
+    wsRetryMs = Math.min(wsRetryMs * 2, WS_RETRY_MAX_MS);
+  };
+  const onWsError = () => { ui.wsState = "error"; refreshPill(); };  // onclose follows
 
-  ws.onmessage = (e) => {
+  const onWsMessage = (e) => {
     recv++;
     recvEl.textContent = recv;
     try {
@@ -361,6 +371,16 @@
       }
     } catch {}
   };
+
+  function connectWs() {
+    append(`opening ${wsUrl}`);
+    ws = new WebSocket(wsUrl);
+    ws.onopen = onWsOpen;
+    ws.onclose = onWsClose;
+    ws.onerror = onWsError;
+    ws.onmessage = onWsMessage;
+  }
+  connectWs();
 
   const wsSend = (obj) => {
     if (ws.readyState === WebSocket.OPEN) {
